@@ -1,4 +1,4 @@
-]633;E;echo "apiVersion: v1";e07a32b0-e9a0-437f-b956-0adcff9543af]633;CapiVersion: v1
+apiVersion: v1
 kind: ConfigMap
 metadata:
   name: postgres-init
