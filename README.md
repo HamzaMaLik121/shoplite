@@ -170,3 +170,53 @@ Stop the application:
 The application is deployed on AWS EC2. Frontend health, reverse proxy routing, backend health endpoints, and Docker network architecture have been verified.
 
 Further evidence and remaining assignment checks are tracked in `docs/evidence/`.
+
+## Kubernetes
+
+Manifests live in `k8s/` (one file per component). Namespace: `shoplite`.
+
+**1. Prepare the cluster** (kind + Calico, so NetworkPolicies are enforced)
+
+    kind create cluster --name shoplite --config kind-shoplite.yaml --image kindest/node:v1.31.2
+    kubectl apply -f https://raw.githubusercontent.com/projectcalico/calico/v3.28.2/manifests/calico.yaml
+    kubectl -n kube-system rollout status ds/calico-node --timeout=180s
+    export FRONTEND=$(docker inspect -f '{{.NetworkSettings.Networks.kind.IPAddress}}' shoplite-worker):30080
+
+**2. Create the Secrets** (real values never go in Git; shapes are in `docs/secrets.example.yaml`)
+
+    kubectl apply -f k8s/00-namespace.yaml
+    kubectl -n shoplite create secret generic shoplite-db \
+      --from-literal=POSTGRES_USER=shop --from-literal=POSTGRES_PASSWORD='<password>' \
+      --from-literal=POSTGRES_DB=shopdb --from-literal=DB_USER=shop --from-literal=DB_PASSWORD='<password>'
+    kubectl -n shoplite create secret docker-registry ecr-pull \
+      --docker-server=418059030300.dkr.ecr.us-east-1.amazonaws.com --docker-username=AWS \
+      --docker-password="$(aws ecr get-login-password --region us-east-1)"
+
+The `ecr-pull` password expires after 12 hours. To recreate it:
+
+    kubectl -n shoplite delete secret ecr-pull
+    kubectl -n shoplite create secret docker-registry ecr-pull \
+      --docker-server=418059030300.dkr.ecr.us-east-1.amazonaws.com --docker-username=AWS \
+      --docker-password="$(aws ecr get-login-password --region us-east-1)"
+
+**3. Deploy**
+
+    kubectl apply -f k8s/
+    kubectl get pods -n shoplite -w
+
+**4. Open the shop**
+
+On the VM: `http://$FRONTEND`. From a laptop:
+
+    ssh -N -L 8080:<FRONTEND-IP>:30080 ubuntu@<VM-IP>
+
+then browse to http://localhost:8080.
+
+**5. Tests**
+
+    ./scripts/k8s-tests.sh      # writes docs/evidence/k8s-tests.md
+
+**6. Tear down**
+
+    kubectl delete namespace shoplite
+    kind delete cluster --name shoplite
