@@ -13,17 +13,15 @@ spec:
       labels:
         app: orders
     spec:
+      imagePullSecrets:
+        - name: ecr-pull
       securityContext:
         runAsNonRoot: true
         runAsUser: 100
-      initContainers:
-        - name: wait-for-postgres
-          image: busybox:1.37
-          command: ["sh", "-c", "until nc -z postgres 5432; do echo waiting for postgres; sleep 2; done"]
-          resources: {requests: {cpu: 10m, memory: 8Mi}, limits: {cpu: 50m, memory: 16Mi}}
+        runAsGroup: 101
       containers:
         - name: orders
-          image: shop-orders:1.0.0
+          image: 156725908649.dkr.ecr.ap-southeast-2.amazonaws.com/shoplite/orders:ff5593e
           ports:
             - containerPort: 8082
           envFrom:
@@ -32,16 +30,37 @@ spec:
           env:
             - name: DB_USER
               valueFrom:
-                secretKeyRef: {name: shoplite-db, key: DB_USER}
+                secretKeyRef:
+                  name: shoplite-db
+                  key: DB_USER
             - name: DB_PASSWORD
               valueFrom:
-                secretKeyRef: {name: shoplite-db, key: DB_PASSWORD}
-            - name: JAVA_TOOL_OPTIONS
-              value: "-XX:MaxRAMPercentage=75"
-          startupProbe: {httpGet: {path: /health, port: 8082}, periodSeconds: 5, failureThreshold: 30}
-          readinessProbe: {httpGet: {path: /health, port: 8082}, periodSeconds: 10}
-          livenessProbe: {httpGet: {path: /health, port: 8082}, periodSeconds: 20}
-          resources: {requests: {cpu: 100m, memory: 384Mi}, limits: {cpu: 500m, memory: 768Mi}}
+                secretKeyRef:
+                  name: shoplite-db
+                  key: DB_PASSWORD
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8082
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8082
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8082
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 384Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
 ---
 apiVersion: v1
 kind: Service
