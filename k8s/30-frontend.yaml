@@ -21,7 +21,7 @@ spec:
         runAsGroup: 101
       containers:
         - name: frontend
-          image: 156725908649.dkr.ecr.ap-southeast-2.amazonaws.com/shoplite/frontend:ff5593e
+          image: 156725908649.dkr.ecr.ap-southeast-2.amazonaws.com/shoplite/frontend:380a991
           ports:
             - containerPort: 80
           env:
