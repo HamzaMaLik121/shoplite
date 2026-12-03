@@ -1,0 +1,17 @@
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: shoplite-pool
+  namespace: metallb-system
+spec:
+  addresses:
+    - 172.20.255.200-172.20.255.210
+---
+apiVersion: metallb.io/v1beta1
+kind: L2Advertisement
+metadata:
+  name: shoplite-l2
+  namespace: metallb-system
+spec:
+  ipAddressPools:
+    - shoplite-pool

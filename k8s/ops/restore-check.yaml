@@ -1,0 +1,50 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: restore-check
+  namespace: shoplite
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app: db-backup
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+      containers:
+        - name: restore
+          image: postgres:17-alpine
+          env:
+            - {name: PGHOST, value: postgres}
+            - name: PGUSER
+              valueFrom:
+                secretKeyRef: {name: shoplite-db, key: POSTGRES_USER}
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef: {name: shoplite-db, key: POSTGRES_PASSWORD}
+            - name: PGDATABASE
+              valueFrom:
+                secretKeyRef: {name: shoplite-db, key: POSTGRES_DB}
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              F=$(ls -1t /backups/shopdb-*.sql.gz | head -1)
+              echo "restoring $F into restore_check"
+              psql -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS restore_check" -c "CREATE DATABASE restore_check"
+              gunzip -c "$F" | psql -d restore_check -v ON_ERROR_STOP=1 -q
+              echo "orders in restore_check: $(psql -d restore_check -t -A -c 'select count(*) from orders')"
+              echo "orders in shopdb:        $(psql -d shopdb -t -A -c 'select count(*) from orders')"
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 200m, memory: 128Mi}
+          volumeMounts:
+            - {name: backups, mountPath: /backups, readOnly: true}
+      volumes:
+        - name: backups
+          persistentVolumeClaim:
+            claimName: db-backups

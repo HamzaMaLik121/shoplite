@@ -7,18 +7,64 @@ spec:
   podSelector: {}
   policyTypes: [Ingress]
 ---
+# frontend port 80: only Pods in the traefik namespace
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: allow-frontend-from-anywhere
+  name: allow-frontend-from-traefik
   namespace: shoplite
 spec:
   podSelector:
     matchLabels: {app: frontend}
   policyTypes: [Ingress]
   ingress:
-    - ports:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+      ports:
         - port: 80
+---
+# the load generator may reach the frontend on port 80
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-loadgen-to-frontend
+  namespace: shoplite
+spec:
+  podSelector:
+    matchLabels: {app: frontend}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: loadgen}
+      ports:
+        - port: 80
+---
+# ...and loadgen may reach nothing else (plus DNS)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: loadgen-egress
+  namespace: shoplite
+spec:
+  podSelector:
+    matchLabels: {app: loadgen}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app: frontend}
+      ports:
+        - port: 80
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -67,6 +113,7 @@ spec:
       ports:
         - port: 8082
 ---
+# postgres: the three backends and the backup / restore Pods
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -81,6 +128,7 @@ spec:
         - podSelector: {matchLabels: {app: catalog}}
         - podSelector: {matchLabels: {app: inventory}}
         - podSelector: {matchLabels: {app: orders}}
+        - podSelector: {matchLabels: {app: db-backup}}
       ports:
         - port: 5432
 ---

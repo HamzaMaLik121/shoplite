@@ -220,3 +220,17 @@ then browse to http://localhost:8080.
 
     kubectl delete namespace shoplite
     kind delete cluster --name shoplite
+
+## Kubernetes Part 2: load balancing, autoscaling, backups
+
+One command sets everything up (MetalLB, Traefik as a LoadBalancer, metrics-server, the manifests):
+
+    ./scripts/part2-up.sh
+
+- **Load balancer:** MetalLB gives Traefik an EXTERNAL-IP from the pool in `k8s/metallb/`. The Ingress `shoplite` sends host `shoplite.test`, path `/`, to the frontend. No ShopLite Service has a node port.
+- **Open the shop on the VM:** the script adds `<EXTERNAL-IP> shoplite.test` to `/etc/hosts`. From a laptop: `ssh -N -L 8080:<EXTERNAL-IP>:80 user@VM`, add `127.0.0.1 shoplite.test` to the laptop's hosts file, then open http://shoplite.test:8080
+- **metrics-server:** installed by the script with `--kubelet-insecure-tls` (needed on kind). Check with `kubectl top pods -n shoplite`.
+- **Autoscaling:** `k8s/60-hpa.yaml` has one HPA each for frontend, catalog, inventory and orders (2 to 5 Pods, 60% CPU, 60 s scale-down window). There is no HPA for Postgres: extra Pods would each be a separate database with its own volume, not copies of one, so scaling a database needs replication, not more Pods.
+- **Load test:** edit `TARGET_URL` in `k8s/70-loadgen.yaml`, run `kubectl apply -f k8s/`, then `kubectl scale deployment loadgen -n shoplite --replicas=1`, watch with `kubectl get hpa -n shoplite -w`, and stop with `--replicas=0`.
+- **Backups:** the CronJob `db-backup` runs at 02:00 Asia/Karachi, writes `shopdb-<date>-<time>.sql.gz` to the `db-backups` PVC and keeps the newest 7. Trigger by hand: `kubectl create job --from=cronjob/db-backup db-backup-now -n shoplite`. Restore check: `kubectl apply -f k8s/ops/restore-check.yaml` (loads the newest dump into `restore_check` and compares the `orders` counts).
+- **Tests:** `./scripts/part2-tests.sh` writes `docs/evidence/part2-tests.md`.
