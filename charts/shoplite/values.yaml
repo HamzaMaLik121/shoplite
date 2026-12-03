@@ -1,0 +1,103 @@
+# Secrets (shoplite-db, ecr-pull) are created by hand with kubectl, never by this chart.
+secrets:
+  dbSecret: shoplite-db
+
+# use an image pull Secret (needed for ECR; turn off for local kind images)
+imagePullSecret:
+  enabled: true
+  name: ecr-pull
+
+# used only when hpa.enabled is false
+replicas: 2
+
+config:
+  dbHost: postgres
+  dbPort: 5432
+  dbName: shopdb
+  catalogUrl: http://catalog:3000
+  inventoryUrl: http://inventory:8081
+  serverName: shoplite.test
+  serverAliases: localhost
+
+waitImage: busybox:1.37
+
+# image = registry/repository + tag (defaults point at ECR)
+frontend:
+  image:
+    repository: 418059030300.dkr.ecr.us-east-1.amazonaws.com/shoplite
+    tag: frontend-ff5593e91e2b637efa9f120ef8dc8772ea93f712
+  runAsUser: 101
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 200m, memory: 128Mi}
+catalog:
+  image:
+    repository: 418059030300.dkr.ecr.us-east-1.amazonaws.com/shoplite
+    tag: catalog-a1af25ad7a1fd86060f0e6a57f970b1812675bec
+  port: 3000
+  runAsUser: 100
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+inventory:
+  image:
+    repository: 418059030300.dkr.ecr.us-east-1.amazonaws.com/shoplite
+    tag: inventory-a1af25ad7a1fd86060f0e6a57f970b1812675bec
+  port: 8081
+  runAsUser: 65532
+  resources:
+    requests: {cpu: 50m, memory: 32Mi}
+    limits: {cpu: 250m, memory: 64Mi}
+orders:
+  image:
+    repository: 418059030300.dkr.ecr.us-east-1.amazonaws.com/shoplite
+    tag: orders-a1af25ad7a1fd86060f0e6a57f970b1812675bec
+  port: 8082
+  runAsUser: 100
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {cpu: 1000m, memory: 768Mi}
+postgres:
+  image: postgres:17-alpine
+  storage: 1Gi
+  resources:
+    requests: {cpu: 250m, memory: 256Mi}
+    limits: {cpu: 500m, memory: 512Mi}
+
+hpa:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 5
+  targetCPUUtilization: 60
+  scaleDownStabilizationSeconds: 60
+  ordersScaleUpStabilizationSeconds: 120
+
+ingress:
+  enabled: true
+  className: traefik
+  host: shoplite.test
+
+networkPolicies:
+  enabled: true
+  traefikNamespace: traefik
+
+loadgen:
+  replicas: 0
+  image: busybox:1.37
+  targetUrl: http://frontend/api/catalog/products
+  hostHeader: shoplite.test
+  concurrency: 30
+  duration: 900
+  resources:
+    requests: {cpu: 100m, memory: 32Mi}
+    limits: {cpu: 500m, memory: 128Mi}
+
+backup:
+  schedule: "0 2 * * *"
+  timeZone: Asia/Karachi
+  keep: 7
+  storage: 1Gi
+  image: postgres:17-alpine
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 200m, memory: 128Mi}

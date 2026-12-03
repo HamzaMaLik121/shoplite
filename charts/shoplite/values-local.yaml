@@ -1,0 +1,11 @@
+# Settings for the local kind cluster: local images, no pull Secret.
+imagePullSecret:
+  enabled: false
+frontend:
+  image: {repository: "shop-frontend", tag: "1.0.0"}
+catalog:
+  image: {repository: "shop-catalog", tag: "1.0.0"}
+inventory:
+  image: {repository: "shop-inventory", tag: "1.0.0"}
+orders:
+  image: {repository: "shop-orders", tag: "1.0.0"}

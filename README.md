@@ -234,3 +234,16 @@ One command sets everything up (MetalLB, Traefik as a LoadBalancer, metrics-serv
 - **Load test:** edit `TARGET_URL` in `k8s/70-loadgen.yaml`, run `kubectl apply -f k8s/`, then `kubectl scale deployment loadgen -n shoplite --replicas=1`, watch with `kubectl get hpa -n shoplite -w`, and stop with `--replicas=0`.
 - **Backups:** the CronJob `db-backup` runs at 02:00 Asia/Karachi, writes `shopdb-<date>-<time>.sql.gz` to the `db-backups` PVC and keeps the newest 7. Trigger by hand: `kubectl create job --from=cronjob/db-backup db-backup-now -n shoplite`. Restore check: `kubectl apply -f k8s/ops/restore-check.yaml` (loads the newest dump into `restore_check` and compares the `orders` counts).
 - **Tests:** `./scripts/part2-tests.sh` writes `docs/evidence/part2-tests.md`.
+
+## Helm chart
+
+`charts/shoplite/` installs everything in `k8s/` plus the Part 2 objects (HPAs, Ingress, NetworkPolicies, load generator, nightly backup). The Secrets are still created by hand, and MetalLB, Traefik and metrics-server are cluster add-ons installed once by `scripts/part2-up.sh`.
+
+    kubectl create namespace shoplite
+    kubectl -n shoplite create secret generic shoplite-db ...   # as in the Kubernetes section
+    helm lint charts/shoplite -f charts/shoplite/values-local.yaml
+    helm install shoplite charts/shoplite -n shoplite -f charts/shoplite/values-local.yaml --wait
+    helm upgrade shoplite charts/shoplite -n shoplite -f charts/shoplite/values-local.yaml --set hpa.maxReplicas=4
+    helm rollback shoplite 1 -n shoplite
+
+Values: image repository and tag per service, `imagePullSecret.enabled`, `hpa.*`, `*.resources`, `ingress.className` and `ingress.host`, `backup.schedule` and `backup.keep`, `loadgen.*`. `values-local.yaml` holds the settings for the local kind cluster (local images, no pull Secret).

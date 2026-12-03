@@ -1,0 +1,78 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: db-backups
+  namespace: {{ .Release.Namespace }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: {{ .Values.backup.storage }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: db-backup
+  namespace: {{ .Release.Namespace }}
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  timeZone: {{ .Values.backup.timeZone | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          labels:
+            app: db-backup
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70
+            runAsGroup: 70
+            fsGroup: 70
+          containers:
+            - name: db-backup
+              image: {{ .Values.backup.image }}
+              env:
+                - name: PGHOST
+                  value: postgres
+                - name: TZ
+                  value: {{ .Values.backup.timeZone | quote }}
+                - name: PGUSER
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ .Values.secrets.dbSecret }}
+                      key: POSTGRES_USER
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ .Values.secrets.dbSecret }}
+                      key: POSTGRES_PASSWORD
+                - name: PGDATABASE
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ .Values.secrets.dbSecret }}
+                      key: POSTGRES_DB
+              command: ["sh", "-c"]
+              args:
+                - |
+                  set -e
+                  TS=$(date +%Y-%m-%d-%H%M%S)
+                  pg_dump -f /tmp/dump.sql
+                  gzip -c /tmp/dump.sql > /backups/shopdb-$TS.sql.gz
+                  rm -f /tmp/dump.sql
+                  ls -1t /backups/shopdb-*.sql.gz | tail -n +{{ add1 .Values.backup.keep }} | xargs -r rm -f
+                  echo "backups kept:"; ls -l /backups
+              resources:
+                {{- toYaml .Values.backup.resources | nindent 16 }}
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+          volumes:
+            - name: backups
+              persistentVolumeClaim:
+                claimName: db-backups

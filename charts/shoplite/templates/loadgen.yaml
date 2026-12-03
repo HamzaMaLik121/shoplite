@@ -1,0 +1,52 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: loadgen-config
+  namespace: {{ .Release.Namespace }}
+data:
+  TARGET_URL: {{ .Values.loadgen.targetUrl | quote }}
+  HOST_HEADER: {{ .Values.loadgen.hostHeader | quote }}
+  CONCURRENCY: {{ .Values.loadgen.concurrency | quote }}
+  DURATION: {{ .Values.loadgen.duration | quote }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: loadgen
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: {{ .Values.loadgen.replicas }}
+  selector:
+    matchLabels:
+      app: loadgen
+  template:
+    metadata:
+      labels:
+        app: loadgen
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+      containers:
+        - name: loadgen
+          image: {{ .Values.loadgen.image }}
+          command: ["sh", "-c"]
+          args:
+            - |
+              END=$(( $(date +%s) + DURATION ))
+              echo "load: $TARGET_URL x$CONCURRENCY for ${DURATION}s"
+              i=0
+              while [ "$i" -lt "$CONCURRENCY" ]; do
+                ( while [ "$(date +%s)" -lt "$END" ]; do
+                    wget -q -T 5 --header "Host: $HOST_HEADER" -O /dev/null "$TARGET_URL" || true
+                  done ) &
+                i=$((i+1))
+              done
+              wait
+              echo "load finished, idling"
+              sleep 2147483647
+          envFrom:
+            - configMapRef:
+                name: loadgen-config
+          resources:
+            {{- toYaml .Values.loadgen.resources | nindent 12 }}
