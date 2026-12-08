@@ -1,0 +1,17 @@
+alertmanager:
+  enabled: false
+prometheus-pushgateway:
+  enabled: false
+prometheus-node-exporter:
+  enabled: false        # host metrics come from the systemd node_exporter
+kube-state-metrics:
+  enabled: true
+server:
+  persistentVolume:
+    enabled: false
+  retention: 2h
+  global:
+    external_labels:
+      cluster: shoplite
+  remoteWrite:
+    - url: http://172.31.9.104:9090/api/v1/write

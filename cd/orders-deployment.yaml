@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders
+  namespace: shoplite
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: orders
+  template:
+    metadata:
+      labels:
+        app: orders
+    spec:
+      containers:
+        - name: orders
+          image: shop-orders:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8082
+          env:
+            - name: DB_HOST
+              value: "postgres"
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_NAME
+              value: "shopdb"
+            - name: DB_USER
+              value: "shop"
+            - name: DB_PASSWORD
+              value: "12341234"
+            - name: CATALOG_URL
+              value: "http://catalog:3000"
+            - name: INVENTORY_URL
+              value: "http://inventory:8081"
